@@ -148,8 +148,6 @@ describe("Home", () => {
 		await vi.waitFor(() => expect(push).not.toBeNull());
 		push?.({ jid: 1, kind: "sync", state: "done", done: 100, total: 100 });
 
-		const bar = (await screen.findByLabelText("job progress")) as HTMLProgressElement;
-		expect(bar.max).toBe(100);
-		expect(bar.value).toBe(100);
+		expect(await screen.findByText(/100\/ 100/)).toBeTruthy();
 	});
 });

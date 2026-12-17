@@ -18,6 +18,11 @@
 	--surface-content: #060d12;
 	--surface-panel: #0b1923;
 	--surface-subtle: #0e1c26;
+	/* A hover must be visible against the panel. `--surface-subtle` is a
+	   resting fill three levels off the panel; at 50% opacity it disappears.
+	   This one step is meant to be seen, and it is what shadcn's `--muted`
+	   resolves to for every ghost and outline hover. */
+	--surface-hover: #214159;
 	--line: #143044;
 
 	--text-primary: #d6e4e8;
@@ -27,7 +32,7 @@
 	--fill-pending: #586e7e;
 
 	--brand: #4298d4;
-	--brand-strong: #1e5880;
+	--brand-strong: #26678f;
 	--brand-text: #dcebf5;
 
 	--state-ok: #5fb98d;
@@ -49,14 +54,18 @@
 	--primary-foreground: var(--brand-text);
 	--secondary: var(--surface-subtle);
 	--secondary-foreground: var(--text-primary);
-	--muted: var(--surface-subtle);
+	--muted: var(--surface-hover);
 	--muted-foreground: var(--text-muted);
-	--accent: var(--surface-subtle);
+	/* The highlighted option in the level menu needs the same visible step
+	   as a hovered row; a resting fill keeps the choice hard to see. */
+	--accent: var(--surface-hover);
 	--accent-foreground: var(--text-primary);
 	--destructive: var(--state-bad-text);
 	--destructive-foreground: var(--state-bad-ink);
 	--border: var(--line);
-	--input: var(--line);
+	/* Form-control edges and the outline hover both resolve through this, so
+	   they get the same visible step the nav and ghost hovers get. */
+	--input: var(--surface-hover);
 	--ring: var(--brand);
 	--radius: 0.625rem;
 
@@ -94,6 +103,7 @@
 	--color-surface-content: var(--surface-content);
 	--color-surface-panel: var(--surface-panel);
 	--color-surface-subtle: var(--surface-subtle);
+	--color-surface-hover: var(--surface-hover);
 	--color-line: var(--line);
 	--color-text-primary: var(--text-primary);
 	--color-text-muted: var(--text-muted);

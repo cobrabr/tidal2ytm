@@ -75,12 +75,20 @@ pub fn install(level: &str, dir: &Path) -> Result<(), String> {
     Ok(())
 }
 
+/// The frontend's log, relative to the application data directory. The
+/// frontend owns the same name for writing; the host needs it to list the
+/// file and to recognise an Open request for it.
+pub const UI_LOG_PATH: &str = "logs/ui.log";
+
 /// One file the diagnostics screen can open, with the size it has now.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct LogFile {
     pub path: PathBuf,
     pub bytes: u64,
     pub is_dir: bool,
+    /// A missing file keeps its row so the panel can explain it; Open must
+    /// refuse it rather than hand the OS a path that pops its own dialog.
+    pub exists: bool,
 }
 
 /// The log directory and the host log inside it.
@@ -89,17 +97,20 @@ pub struct LogFile {
 /// the global sink state.
 pub fn files_in(dir: &Path) -> Vec<LogFile> {
     let host_log = dir.join(HOST_LOG);
+    let exists = host_log.exists();
     let bytes = std::fs::metadata(&host_log).map(|m| m.len()).unwrap_or(0);
     vec![
         LogFile {
             path: host_log,
             bytes,
             is_dir: false,
+            exists,
         },
         LogFile {
             path: dir.to_path_buf(),
             bytes: 0,
             is_dir: true,
+            exists: dir.exists(),
         },
     ]
 }
@@ -303,6 +314,7 @@ mod tests {
             host.bytes, 0,
             "a log file that does not exist has no size to report"
         );
+        assert!(!host.exists, "a missing log file is not marked openable");
         assert!(!host.is_dir);
         assert!(
             files.iter().any(|f| f.path == dir && f.is_dir),

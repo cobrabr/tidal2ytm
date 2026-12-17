@@ -81,6 +81,22 @@ export async function getLogFiles(): Promise<LogFile[]> {
 	}
 }
 
+/**
+ * Open one of the paths the host reported as a log.
+ *
+ * The host checks the path against its own list before opening, so a page
+ * cannot turn this into an arbitrary-file opener. The opener plugin's Rust
+ * error serialises to a bare string; normalising here is what lets a screen
+ * show the host's reason instead of a generic line.
+ */
+export async function openLogFile(path: string): Promise<void> {
+	try {
+		await invoke("open_log_file", { path });
+	} catch (reason) {
+		throw reason instanceof Error ? reason : new Error(message(reason));
+	}
+}
+
 export async function setLogLevel(level: string): Promise<void> {
 	try {
 		await invoke("set_log_level", { level });

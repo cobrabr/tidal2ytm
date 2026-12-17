@@ -1023,3 +1023,19 @@ git commit -m "chore(ui): formatting"
 ```
 
 Do not push. The four commits from before this plan are unpushed too; pushing waits for the user's approval.
+
+## Deferred follow-ups
+
+Backlog, not part of the nine tasks. These stay unimplemented until the migration is closed and the app has been used to move part of the library.
+
+### Home needs an action for the refreshable warning
+
+The user opened the app and saw the amber "Signed in, will refresh" / "token expires soon" row on Home, with no way to act on it there. Refreshing the session meant going to Diagnostics. A warning with no action beside it is the defect, and the detour is the cost.
+
+- Give the Home provider row an action for the refreshable state. It starts the same sign-in flow Diagnostics uses (`src/lib/auth-actions.ts:startSignIn`), with the same busy gating and the same client-secret requirement. When the YTM client secret is missing, say where to import it rather than letting the click fail.
+- Keep the row's `role="group"` label, `role="status"` live region and `data-state` attribute from `src/lib/provider-state.ts`. Do not add a second owner for that vocabulary.
+- Diagnostics keeps the full authentication panel. This adds an action where the warning appears; it does not move the panel.
+- No test asserts styling. Test the behaviour: the right provider is signed in, the row is gated while the flow runs, and a failure is visible on Home.
+
+This supersedes the earlier ruling that Home gives up its sign-in action once Diagnostics owns one. Ruled 2026-11-26 by the user; deferred, not built in this pass.
+

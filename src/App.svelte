@@ -15,15 +15,18 @@
 	};
 
 	/* The rail's own row: a full-width line, quiet corners, no chrome of its
-	   own. The hover tint is the one the shell has always had. */
-	const itemBase = "w-full cursor-pointer rounded-lg px-2 py-1 text-left hover:bg-surface-subtle";
+	   own. */
+	const itemBase = "w-full cursor-pointer rounded-lg px-2 py-1 text-left";
 
-	/* The section being shown. The accent's inset edge is the marker, and
-	   `aria-current` says the same thing to a screen reader. */
-	const itemActive = `${itemBase} bg-surface-subtle text-text-primary shadow-[inset_2px_0_0_var(--brand)]`;
+	/* The section being shown takes the visible hover step as a whole-row
+	   fill. A thin accent edge would clip against the row's rounded corners,
+	   so the fill is the marker, and `aria-current` says the same thing to a
+	   screen reader. */
+	const itemActive = `${itemBase} bg-surface-hover text-text-primary`;
 
-	/* The sections not being shown: present, and quiet. */
-	const itemMuted = `${itemBase} text-text-muted`;
+	/* The sections not being shown: present, and quiet. Their hover takes its
+	   hue from the brand, at a tint the muted label can still be read against. */
+	const itemMuted = `${itemBase} text-text-muted hover:bg-brand/25 hover:text-text-primary`;
 
 	let version = $state<string | null>(null);
 

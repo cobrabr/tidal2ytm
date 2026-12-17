@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { Button } from "$lib/components/ui/button";
 	import { Spinner } from "$lib/components/ui/spinner";
 	import type { Progress } from "../jobs";
 
@@ -10,7 +11,7 @@
 	let { progress, onCancel }: Props = $props();
 </script>
 
-<div class="job" role="status" data-state={progress.state}>
+<div role="status" data-state={progress.state}>
 	<div class="line">
 		{#if progress.state === "running" || progress.state === "cancelling"}
 			<!-- Decoration: the row is already a live region, so the icon stays
@@ -30,33 +31,22 @@
 				/ {progress.total}{/if}</span
 		>
 		{#if progress.state === "running"}
-			<button type="button" onclick={() => onCancel?.()}>stop</button>
+			<Button variant="outline" size="sm" onclick={() => onCancel?.()}>stop</Button>
 		{:else if progress.state === "cancelling"}
-			<button type="button" disabled>stopping</button>
+			<Button variant="outline" size="sm" disabled>stopping</Button>
 		{/if}
 	</div>
-	{#if progress.total !== null && (progress.state === "running" || progress.state === "cancelling" || progress.state === "done")}
-		<!-- No denominator exists before the walk ends: Tidal's favourites
-		     endpoint reports no count, and the count it can report includes
-		     tracks it will not hand back. The count in the row is the
-		     honest measure. -->
-		<progress aria-label="job progress" value={progress.done} max={progress.total}></progress>
-	{/if}
+	<!-- No bar: no denominator exists before the walk ends (Tidal's favourites
+	     endpoint reports no count, and the count it can report includes tracks
+	     it will not hand back), so a bar could only ever appear already full.
+	     The count in the row is the honest measure, and the spinner carries
+	     the running state. -->
 </div>
 
 <style>
-	.job {
-		display: flex;
-		flex-direction: column;
-		gap: var(--space-1);
-	}
 	.line {
 		display: flex;
-		align-items: baseline;
+		align-items: center;
 		gap: var(--space-2);
-	}
-	progress {
-		width: 100%;
-		height: 6px;
 	}
 </style>

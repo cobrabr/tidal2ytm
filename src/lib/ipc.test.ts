@@ -1,6 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { describe, expect, it, vi } from "vitest";
-import { UNREADABLE_STATUS, getAppInfo, getAuthStatus, getLogFiles } from "./ipc";
+import { UNREADABLE_STATUS, getAppInfo, getAuthStatus, getLogFiles, openLogFile } from "./ipc";
 import type { AuthStatus } from "./types";
 
 // The host, not this module, is what `invoke` talks to. Stubbing the Tauri API
@@ -67,9 +67,29 @@ describe("getAppInfo", () => {
 
 describe("getLogFiles", () => {
 	it("returns the host's payload without reshaping it", async () => {
-		const payload = [{ path: "/logs/host.log", bytes: 42, is_dir: false }];
+		const payload = [{ path: "/logs/host.log", bytes: 42, is_dir: false, exists: true }];
 		call.mockResolvedValue(payload);
 
 		expect(await getLogFiles()).toBe(payload);
+	});
+});
+
+describe("openLogFile", () => {
+	it("sends the reported path to the host", async () => {
+		call.mockResolvedValue(undefined);
+
+		await openLogFile("/appdata/logs/ui.log");
+
+		expect(call).toHaveBeenCalledWith("open_log_file", { path: "/appdata/logs/ui.log" });
+	});
+
+	// The opener plugin serialises its errors as strings. Without this
+	// conversion a screen that checks `instanceof Error` loses the only text
+	// saying why the file could not be opened.
+	it("turns a bare-string failure into an Error carrying the reason", async () => {
+		call.mockRejectedValue("has not been written yet");
+
+		await expect(openLogFile("/appdata/logs/ui.log")).rejects.toBeInstanceOf(Error);
+		await expect(openLogFile("/appdata/logs/ui.log")).rejects.toThrowError("has not been written yet");
 	});
 });

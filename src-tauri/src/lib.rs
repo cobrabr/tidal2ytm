@@ -181,6 +181,7 @@ pub fn run() {
             commands::start_sync,
             commands::cancel_job,
             commands::get_log_files,
+            commands::open_log_file,
             commands::get_app_info,
             commands::set_log_level,
             commands::import_client_secret,

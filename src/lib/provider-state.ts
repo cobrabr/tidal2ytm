@@ -45,7 +45,7 @@ export const PROVIDER_STATES: Record<KnownProviderStatus, ProviderAppearance> = 
 	},
 	signed_out: {
 		label: "Not signed in",
-		detail: "not signed in — run auth to fix",
+		detail: "not signed in — sign in to continue",
 		dot: "bg-state-bad",
 		variant: "danger",
 		attribute: "signed-out",

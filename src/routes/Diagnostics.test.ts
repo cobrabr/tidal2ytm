@@ -1,24 +1,43 @@
 import { fireEvent, render, screen, within } from "@testing-library/svelte";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import Diagnostics from "./Diagnostics.svelte";
-import { getAppInfo, getAuthStatus, getLogFiles, getSchemaVersion, getStatusCounts, setLogLevel } from "../lib/ipc";
+import {
+	getAppInfo,
+	getAuthStatus,
+	getLogFiles,
+	getMeta,
+	getSchemaVersion,
+	getStatusCounts,
+	openLogFile,
+	setLogLevel,
+} from "../lib/ipc";
 import { startSignIn } from "../lib/auth-actions";
-import { uiLogFile } from "../lib/ui-log";
-import { openPath } from "@tauri-apps/plugin-opener";
 import type { AuthStatus } from "../lib/types";
 
-vi.mock("../lib/ipc");
+vi.mock("../lib/ipc", async (importOriginal) => {
+	const actual = await importOriginal<typeof import("../lib/ipc")>();
+	return {
+		...actual,
+		getAppInfo: vi.fn(),
+		getAuthStatus: vi.fn(),
+		getLogFiles: vi.fn(),
+		getMeta: vi.fn(),
+		getSchemaVersion: vi.fn(),
+		getStatusCounts: vi.fn(),
+		setLogLevel: vi.fn(),
+		openLogFile: vi.fn(),
+	};
+});
 vi.mock("../lib/auth-actions");
-vi.mock("../lib/ui-log");
 vi.mock("@tauri-apps/plugin-dialog", () => ({ open: vi.fn() }));
-vi.mock("@tauri-apps/plugin-opener", () => ({ openPath: vi.fn() }));
 
 const getAuth = vi.mocked(getAuthStatus);
 const getFiles = vi.mocked(getLogFiles);
 const getCounts = vi.mocked(getStatusCounts);
 const getSchema = vi.mocked(getSchemaVersion);
 const getInfo = vi.mocked(getAppInfo);
-const getUiLog = vi.mocked(uiLogFile);
+const getStored = vi.mocked(getMeta);
+const openLog = vi.mocked(openLogFile);
 
 const STATUS = {
 	tidal: { status: "valid" as const, expires_at: "2099-01-01T00:00:00Z", has_client_secret: true },
@@ -31,17 +50,18 @@ beforeEach(() => {
 	getCounts.mockReset();
 	getSchema.mockReset();
 	getInfo.mockReset();
-	getUiLog.mockReset();
+	getStored.mockReset();
+	getStored.mockResolvedValue(null);
+	openLog.mockReset();
 	vi.mocked(startSignIn).mockReset();
-	vi.mocked(openPath).mockReset();
 	vi.mocked(setLogLevel).mockReset();
 
 	getAuth.mockResolvedValue(STATUS);
 	getFiles.mockResolvedValue([
-		{ path: "/h.log", bytes: 0, is_dir: false },
-		{ path: "/hist", bytes: 0, is_dir: true },
+		{ path: "/h.log", bytes: 0, is_dir: false, exists: true },
+		{ path: "/hist", bytes: 0, is_dir: true, exists: true },
+		{ path: "/f.log", bytes: 0, is_dir: false, exists: true },
 	]);
-	getUiLog.mockResolvedValue({ path: "/f.log", bytes: 0 });
 	getCounts.mockResolvedValue({ pending: 3 });
 	getSchema.mockResolvedValue(7);
 	getInfo.mockResolvedValue({ version: "0.7.0", database_path: "/data/tidal2ytm.db" });
@@ -77,6 +97,17 @@ describe("Diagnostics", () => {
 	it("renders the level selector", async () => {
 		render(Diagnostics);
 		expect(await screen.findByRole("combobox")).toBeTruthy();
+	});
+
+	// The host persists the choice, so leaving this screen and coming back —
+	// or restarting the app — must show the level that is in force. A screen
+	// that always starts at Info reports a setting it just changed as lost.
+	it("shows the level the host has stored", async () => {
+		getStored.mockResolvedValue("DEBUG");
+
+		render(Diagnostics);
+
+		await vi.waitFor(() => expect(screen.getByRole("combobox").textContent).toContain("Debug"));
 	});
 
 	// The selector has to reach the host, not merely look like a control: a
@@ -179,10 +210,9 @@ describe("Diagnostics", () => {
 	// why nothing was logged.
 	it("keeps the log rows when a log file does not exist yet", async () => {
 		getFiles.mockResolvedValue([
-			{ path: "/logs/host.log", bytes: 0, is_dir: false },
-			{ path: "/logs", bytes: 0, is_dir: true },
+			{ path: "/logs/host.log", bytes: 0, is_dir: false, exists: false },
+			{ path: "/appdata/logs/ui.log", bytes: 0, is_dir: false, exists: false },
 		]);
-		vi.mocked(uiLogFile).mockResolvedValue({ path: "/appdata/logs/ui.log", bytes: 0 });
 
 		render(Diagnostics);
 
@@ -192,24 +222,37 @@ describe("Diagnostics", () => {
 
 	// The size the host measured, not a size the screen guessed at.
 	it("shows the size the host reports for a log file", async () => {
-		getFiles.mockResolvedValue([{ path: "/h.log", bytes: 2048, is_dir: false }]);
+		getFiles.mockResolvedValue([{ path: "/h.log", bytes: 2048, is_dir: false, exists: true }]);
 
 		render(Diagnostics);
 
 		expect(await screen.findByText("2.0 KB")).toBeTruthy();
 	});
 
-	// The path may sit outside the scope the opener is allowed, so the
-	// refusal is reported. A button that does nothing and says nothing is the
-	// worst of the three outcomes.
+	// The host refuses a path it did not report. A button that does nothing
+	// and says nothing is the worst of the three outcomes.
 	it("reports a failure to open a log", async () => {
-		vi.mocked(openPath).mockRejectedValue(new Error("the path is outside the app's scope"));
+		openLog.mockRejectedValue(new Error("the path is not one of this app's log files"));
 
 		render(Diagnostics);
 
 		const opens = await screen.findAllByRole("button", { name: /open/i });
 		await fireEvent.click(opens[0]);
 
-		expect((await screen.findByRole("alert")).textContent).toContain("outside the app's scope");
+		expect((await screen.findByRole("alert")).textContent).toContain("not one of this app's log files");
+	});
+
+	// A Tauri command returning `Err(String)` rejects with a bare string, not
+	// an `Error`. Swallowing that shape into a generic line is what made a
+	// refused Open look like nothing happened at all.
+	it("shows the host's own reason when opening a log is refused", async () => {
+		openLog.mockRejectedValue("Not allowed to open path C:\\Dev\\tidal2ytm\\host.log");
+
+		render(Diagnostics);
+
+		const opens = await screen.findAllByRole("button", { name: /open/i });
+		await fireEvent.click(opens[0]);
+
+		expect((await screen.findByRole("alert")).textContent).toContain("Not allowed to open path");
 	});
 });

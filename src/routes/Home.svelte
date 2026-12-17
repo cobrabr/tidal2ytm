@@ -118,7 +118,7 @@
 		<h1 class="text-lg font-semibold">Home</h1>
 		{#if statusCounts !== null}
 			<p class="text-text-muted text-xs">
-				<span class="tabular-nums font-semibold text-text-primary">{libraryCount.toLocaleString()}</span> tracks in library
+				<span class="tabular-nums font-semibold text-text-primary">{libraryCount.toLocaleString()}</span> tracks in the library
 			</p>
 		{/if}
 	</header>
@@ -146,7 +146,7 @@
 				<p class="text-text-muted text-xs mt-2">Synced (empty library)</p>
 			{/if}
 			{#if jobProgress !== null}
-				<div class="border-line mt-3 border-t pt-3">
+				<div class="mt-3">
 					<JobProgress progress={jobProgress} onCancel={cancel} />
 				</div>
 			{/if}

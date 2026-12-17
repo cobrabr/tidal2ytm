@@ -1,9 +1,8 @@
 import { describe, expect, it, vi, beforeEach } from "vitest";
-import { uiLog, uiLogFile, UI_LOG_PATH } from "./ui-log";
+import { uiLog, UI_LOG_PATH } from "./ui-log";
 
 vi.mock("@tauri-apps/plugin-fs", () => ({
 	writeTextFile: vi.fn(),
-	exists: vi.fn(),
 	stat: vi.fn(),
 	remove: vi.fn(),
 	rename: vi.fn(),
@@ -11,56 +10,40 @@ vi.mock("@tauri-apps/plugin-fs", () => ({
 	BaseDirectory: { AppData: 1 },
 }));
 
-// The real `join` normalises the result to the platform's separator; the mock
-// joins the parts with a slash, so the expected path below reads the same on
-// every platform the suite runs on.
-vi.mock("@tauri-apps/api/path", () => ({
-	appDataDir: vi.fn(),
-	join: vi.fn(async (...parts: string[]) => parts.join("/")),
-}));
-
 import * as fs from "@tauri-apps/plugin-fs";
-import * as path from "@tauri-apps/api/path";
-import type { FileInfo } from "@tauri-apps/plugin-fs";
 
 const stat = vi.mocked(fs.stat);
 const writeTextFile = vi.mocked(fs.writeTextFile);
 const mkdir = vi.mocked(fs.mkdir);
-const appDataDir = vi.mocked(path.appDataDir);
 
 beforeEach(() => {
 	vi.clearAllMocks();
 	stat.mockRejectedValue(new Error("not found"));
 	mkdir.mockResolvedValue(undefined);
 	writeTextFile.mockResolvedValue(undefined);
-	appDataDir.mockResolvedValue("/appdata");
 });
 
 describe("uiLog", () => {
-	it("exports the log path", () => {
+	it("exports the log path the host lists and opens", () => {
 		expect(UI_LOG_PATH).toBe("logs/ui.log");
 	});
 
-	it("appends a line", async () => {
-		uiLog("info", "hello");
-		// wait for async
-		await new Promise((r) => setTimeout(r, 50));
-		expect(writeTextFile).toHaveBeenCalled();
-	});
-});
+	// The first write creates the file the diagnostics panel offers to open.
+	// Without the directory, a first run reports a path that does not exist.
+	it("creates the log directory before the first write", async () => {
+		await uiLog("info", "hello");
 
-describe("uiLogFile", () => {
-	it("reports the log file and the size it has", async () => {
-		stat.mockResolvedValue({ size: 2048 } as FileInfo);
-
-		expect(await uiLogFile()).toEqual({ path: "/appdata/logs/ui.log", bytes: 2048 });
+		expect(mkdir).toHaveBeenCalledWith("logs", { baseDir: 1, recursive: true });
+		expect(writeTextFile).toHaveBeenCalledWith("logs/ui.log", expect.stringContaining("hello"), {
+			baseDir: 1,
+			append: true,
+		});
 	});
 
-	// A first run has written nothing yet, and the panel must keep its row
-	// rather than lose it to a failure the person cannot act on.
-	it("reports zero bytes for a file that does not exist yet", async () => {
-		stat.mockRejectedValue(new Error("not found"));
+	// A full disk must not stop the UI from starting.
+	it("does not reject when the file cannot be written", async () => {
+		writeTextFile.mockRejectedValue(new Error("disk full"));
 
-		expect(await uiLogFile()).toEqual({ path: "/appdata/logs/ui.log", bytes: 0 });
+		await expect(uiLog("info", "hello")).resolves.toBeUndefined();
 	});
 });

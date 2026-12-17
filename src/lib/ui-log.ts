@@ -1,6 +1,5 @@
 import { writeTextFile, stat, remove, rename, mkdir } from "@tauri-apps/plugin-fs";
 import { BaseDirectory } from "@tauri-apps/plugin-fs";
-import { appDataDir, join } from "@tauri-apps/api/path";
 
 const MAX_BYTES = 5 * 1024 * 1024;
 const KEEP = 3;
@@ -9,31 +8,20 @@ const LOG_PATH = "logs/ui.log";
 export const UI_LOG_PATH = LOG_PATH;
 
 /**
- * The frontend's own log file and its size, for the diagnostics screen.
+ * Write one line to the frontend's log.
  *
- * The path is built from `LOG_PATH` and the application data directory by the
- * platform's own `join`, so the relative part has one owner and the result
- * carries the separators the platform uses — a hand-written `${dir}/logs/ui.log`
- * restates the path and mixes separators on Windows, and the file the panel
- * opens is then not the file it reports.
- *
- * A file that does not exist yet reports zero bytes rather than failing: the
- * panel must keep its row, and a first run has written nothing to report.
+ * The host lists this file and opens it for the diagnostics panel; the writer
+ * is here because the line is written by a page, not by Rust. A failure to
+ * write is swallowed deliberately: a full disk must not stop the UI, and the
+ * panel's Open action reports a file that is not there yet.
  */
-export async function uiLogFile(): Promise<{ path: string; bytes: number }> {
-	const dir = await appDataDir();
-	const path = await join(dir, LOG_PATH);
-	try {
-		const info = await stat(LOG_PATH, { baseDir: BaseDirectory.AppData });
-		return { path, bytes: info.size };
-	} catch {
-		return { path, bytes: 0 };
-	}
-}
-
-export function uiLog(level: "info" | "error", message: string): void {
+export async function uiLog(level: "info" | "error", message: string): Promise<void> {
 	const line = `${new Date().toISOString()} ${level} ${message}\n`;
-	void appendLine(line);
+	try {
+		await appendLine(line);
+	} catch {
+		// The log is best effort; the app has to keep working without it.
+	}
 }
 
 async function appendLine(line: string): Promise<void> {

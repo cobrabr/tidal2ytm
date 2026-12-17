@@ -1,16 +1,12 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "Base capability. tidal2ytm grants three narrow plugin permissions: dialog:allow-open for importing a client secret file, fs:allow-appdata-read-recursive and fs:allow-appdata-write-recursive for reading and writing log files under app data, and opener:allow-open-path scoped to $APPDATA/** for opening log files and directories. The sidecar is spawned from Rust, and every other command the frontend calls is a custom #[tauri::command] that needs no permission.",
+  "description": "Base capability. tidal2ytm grants two narrow plugin permissions: dialog:allow-open for importing a client secret file, and fs:allow-appdata-read-recursive and fs:allow-appdata-write-recursive for the frontend's own log file under app data. The host opens reported log paths through its own command, so the webview gets no opener permission. The sidecar is spawned from Rust, and every other command the frontend calls is a custom #[tauri::command] that needs no permission.",
   "windows": ["main"],
   "permissions": [
     "core:default",
     "dialog:allow-open",
     "fs:allow-appdata-read-recursive",
-    "fs:allow-appdata-write-recursive",
-    {
-      "identifier": "opener:allow-open-path",
-      "allow": [{ "path": "$APPDATA/**" }]
-    }
+    "fs:allow-appdata-write-recursive"
   ]
 }

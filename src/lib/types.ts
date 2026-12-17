@@ -33,4 +33,4 @@ export type ProviderState = AuthStatus[keyof AuthStatus];
 export type AppInfo = { version: string; database_path: string };
 
 /** One log file the diagnostics screen can open. */
-export type LogFile = { path: string; bytes: number; is_dir: boolean };
+export type LogFile = { path: string; bytes: number; is_dir: boolean; exists: boolean };

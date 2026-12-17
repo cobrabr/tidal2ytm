@@ -25,7 +25,7 @@
 
 	The button is the panel's primary action only while the provider is signed
 	out — the one state where re-authenticating is what the panel is for. Signed
-	in, it is a quiet ghost button beside the state it would disturb.
+	in, it is a quiet outline button beside the state it would disturb.
 -->
 <div class="flex items-center gap-2.5 py-1.5" role="group" aria-label={label}>
 	<span class={`size-1.75 shrink-0 rounded-full ${providerDotClass(state)}`} aria-hidden="true"></span>
@@ -39,7 +39,7 @@
 	<span class="text-text-muted text-xs">{detail}</span>
 	<span class="ml-auto">
 		<Button
-			variant={providerStatus(state) === "signed_out" ? "default" : "ghost"}
+			variant={providerStatus(state) === "signed_out" ? "default" : "outline"}
 			disabled={busy || disabled}
 			onclick={onAction}
 		>

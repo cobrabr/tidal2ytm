@@ -9,16 +9,16 @@
 		getAppInfo,
 		getAuthStatus,
 		getLogFiles,
+		getMeta,
 		getSchemaVersion,
 		getStatusCounts,
+		openLogFile,
 		setLogLevel,
 	} from "../lib/ipc";
 	import { importClientSecretFile, startSignIn } from "../lib/auth-actions";
 	import { formatBytes } from "../lib/format";
 	import { planTotal } from "../lib/plan-status";
 	import { providerDetail } from "../lib/provider-state";
-	import { uiLogFile } from "../lib/ui-log";
-	import { openPath } from "@tauri-apps/plugin-opener";
 	import type { AuthStatus as AuthStatusData, LogFile } from "../lib/types";
 
 	/**
@@ -36,6 +36,11 @@
 		{ value: "DEBUG", label: "Debug" },
 	];
 
+	/** An action failure with no better explanation. Distinct from a status
+	 * read failure: one says the screen cannot load, the other that a button
+	 * did not work, and collapsing them hides which control to retry. */
+	const ACTION_FAILED = "That action did not work.";
+
 	let status = $state<AuthStatusData | null>(null);
 	let loadFailure = $state<string | null>(null);
 	let actionError = $state<string | null>(null);
@@ -46,14 +51,7 @@
 	let schemaVersion = $state<number | null>(null);
 	let statusCounts = $state<Record<string, number> | null>(null);
 	let databasePath = $state<string | null>(null);
-	let hostLogs = $state<LogFile[]>([]);
-	let uiLog = $state<{ path: string; bytes: number } | null>(null);
-
-	/** Every log the panel lists: the host's own files and the frontend's. */
-	let logs = $derived<LogFile[]>([
-		...hostLogs,
-		...(uiLog ? [{ path: uiLog.path, bytes: uiLog.bytes, is_dir: false }] : []),
-	]);
+	let logs = $state<LogFile[]>([]);
 
 	/** How many tracks the plan holds, whatever statuses they are in. */
 	let trackCount = $derived(statusCounts === null ? null : planTotal(statusCounts));
@@ -86,13 +84,19 @@
 		}
 
 		try {
-			hostLogs = await getLogFiles();
+			logs = await getLogFiles();
 		} catch {
 			// ignore
 		}
 
+		// The host owns the setting and applies it at startup. A screen that
+		// started at INFO on every mount would report the choice it just made
+		// as lost, so read the value back rather than keeping a local copy.
 		try {
-			uiLog = await uiLogFile();
+			const stored = await getMeta("log_level");
+			if (stored !== null && LEVELS.some((level) => level.value === stored)) {
+				logLevel = stored;
+			}
 		} catch {
 			// ignore
 		}
@@ -100,7 +104,7 @@
 
 	/** Show an action's failure beside the action, keeping the screen usable. */
 	function reportAction(e: unknown) {
-		actionError = e instanceof Error ? e.message : UNREADABLE_STATUS;
+		actionError = e instanceof Error ? e.message : typeof e === "string" && e !== "" ? e : ACTION_FAILED;
 	}
 
 	async function signIn(provider: string) {
@@ -137,16 +141,12 @@
 	}
 
 	/**
-	 * Open one log file.
-	 *
-	 * The path may sit outside the scope the opener is allowed — in a
-	 * development build the log directory is outside the application data
-	 * directory — so the refusal is reported rather than swallowed. A button
-	 * that does nothing and says nothing is the worst of the three outcomes.
+	 * Open one log file. The host refuses paths it did not report and files
+	 * that do not exist yet, so neither failure reaches the OS as a pop-up.
 	 */
 	async function openLog(path: string) {
 		try {
-			await openPath(path);
+			await openLogFile(path);
 			actionError = null;
 		} catch (e) {
 			reportAction(e);
@@ -186,7 +186,7 @@
 			</div>
 			{#if !status.ytm.has_client_secret}
 				<div class="pt-3">
-					<Button variant="ghost" disabled={signingIn !== null} onclick={importSecret}>Import client secret</Button>
+					<Button variant="outline" disabled={signingIn !== null} onclick={importSecret}>Import client secret</Button>
 				</div>
 			{/if}
 		</Panel>
@@ -203,7 +203,7 @@
 						{/each}
 					</Select.Content>
 				</Select.Root>
-				<p class="text-text-faint text-xs">The sidecar picks up the new level on its next start.</p>
+				<p class="text-text-faint text-xs">Full detail applies now. Transfers use it on next launch.</p>
 			</div>
 		</Panel>
 
@@ -225,19 +225,23 @@
 		</Panel>
 
 		<Panel label="Logs">
-			<div class="flex flex-col divide-y divide-surface-subtle">
-				{#each logs as log (log.path)}
-					<div class="flex items-center gap-3 py-1.5">
-						<span class="text-text-muted font-mono text-xs break-all">{log.path}</span>
-						<span class="ml-auto flex items-center gap-3">
-							{#if !log.is_dir}
-								<span class="text-text-muted font-mono text-xs tabular-nums">{formatBytes(log.bytes)}</span>
-							{/if}
-							<Button variant="ghost" onclick={() => openLog(log.path)}>Open</Button>
-						</span>
-					</div>
-				{/each}
-			</div>
+			{#if logs.length === 0}
+				<p class="text-text-muted text-xs">No logs to show.</p>
+			{:else}
+				<div class="flex flex-col divide-y divide-surface-subtle">
+					{#each logs as log (log.path)}
+						<div class="flex items-center gap-3 py-1.5">
+							<span class="text-text-muted font-mono text-xs break-all">{log.path}</span>
+							<span class="ml-auto flex items-center gap-3">
+								{#if !log.is_dir}
+									<span class="text-text-muted font-mono text-xs tabular-nums">{formatBytes(log.bytes)}</span>
+								{/if}
+								<Button variant="outline" onclick={() => openLog(log.path)}>Open</Button>
+							</span>
+						</div>
+					{/each}
+				</div>
+			{/if}
 		</Panel>
 	{/if}
 </section>

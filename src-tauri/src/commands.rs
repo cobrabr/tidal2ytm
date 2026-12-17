@@ -5,11 +5,11 @@
 //! lives here — that is what the domain core is for.
 
 use std::collections::BTreeMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use serde_json::{Value, json};
-use tauri::{Emitter, State};
+use tauri::{Emitter, Manager, State};
 use tidal2ytm_core::model::TrackStatus;
 use tidal2ytm_ipc::IpcError;
 
@@ -137,8 +137,59 @@ pub fn get_app_info(state: State<'_, AppState>) -> Result<AppInfo, String> {
 
 /// The log files the diagnostics screen can open, with the size each has now.
 #[tauri::command]
-pub fn get_log_files() -> Result<Vec<LogFile>, String> {
-    logging::files()
+pub fn get_log_files(app: tauri::AppHandle) -> Result<Vec<LogFile>, String> {
+    let dir = app.path().app_data_dir().map_err(|e| e.to_string())?;
+    log_files(&dir)
+}
+
+/// The frontend's log, at the path the frontend writes to.
+///
+/// That is the platform's application data directory, not the sidecar's
+/// `data` directory: in a development checkout those are two different trees,
+/// and a row built from the wrong one names a file nobody writes.
+fn ui_log_file(app_data_dir: &Path) -> LogFile {
+    let path = app_data_dir.join(logging::UI_LOG_PATH);
+    LogFile {
+        bytes: std::fs::metadata(&path).map(|m| m.len()).unwrap_or(0),
+        exists: path.exists(),
+        path,
+        is_dir: false,
+    }
+}
+
+/// The whole list the panel can show: the host's own files plus the UI log.
+///
+/// One owner for the list means an Open request can be checked against the
+/// exact paths the screen was given, rather than trusting a string from the
+/// webview as a file name.
+fn log_files(app_data_dir: &Path) -> Result<Vec<LogFile>, String> {
+    let mut files = logging::files()?;
+    files.push(ui_log_file(app_data_dir));
+    Ok(files)
+}
+
+/// The reported entry for a path, if the frontend was given that exact path.
+fn reported_log<'a>(path: &Path, files: &'a [LogFile]) -> Option<&'a LogFile> {
+    files.iter().find(|f| f.path == path)
+}
+
+/// Open one of the log paths the diagnostics panel reported.
+///
+/// The host opens it, not the webview: the opener plugin's JavaScript scope
+/// only allows paths under application data, which excludes the host log in
+/// a development checkout. Checking against the reported list keeps that
+/// wider host-side permission from becoming an arbitrary-file opener.
+#[tauri::command]
+pub fn open_log_file(app: tauri::AppHandle, path: String) -> Result<(), String> {
+    let dir = app.path().app_data_dir().map_err(|e| e.to_string())?;
+    let files = log_files(&dir)?;
+    let entry = reported_log(Path::new(&path), &files)
+        .ok_or_else(|| format!("{path} is not one of this app's log files"))?;
+    if !entry.exists {
+        return Err(format!("{} has not been written yet", entry.path.display()));
+    }
+    tauri_plugin_opener::open_path(&entry.path, None::<&str>)
+        .map_err(|e| format!("could not open {}: {e}", entry.path.display()))
 }
 
 /// Persist a new log level and apply it to the running sink.
@@ -389,5 +440,48 @@ mod tests {
     #[test]
     fn the_progress_event_is_named_by_the_ruling_it_serves() {
         assert_eq!(JOB_PROGRESS_EVENT, "job-progress");
+    }
+
+    /// In a development build the checkout's `data` directory and the
+    /// platform's application data directory are different trees. The UI
+    /// writer uses the latter, so the reported path must come from it — a
+    /// row under the sidecar's data directory names a file nobody writes.
+    #[test]
+    fn the_ui_log_is_listed_from_application_data() {
+        let appdata = PathBuf::from("C:\\Users\\cobra\\AppData\\Roaming\\dev.cobra.tidal2ytm");
+        let entry = ui_log_file(&appdata);
+
+        assert_eq!(
+            entry.path,
+            PathBuf::from("C:\\Users\\cobra\\AppData\\Roaming\\dev.cobra.tidal2ytm\\logs\\ui.log")
+        );
+        assert!(!entry.is_dir);
+    }
+
+    /// The webview asks to open a path; the host must not turn that into an
+    /// arbitrary-file opener. Only the paths it reported itself are accepted,
+    /// and the directory row counts too — it is the other thing the panel
+    /// offers to open.
+    #[test]
+    fn only_a_reported_log_path_is_accepted() {
+        let dir = PathBuf::from("C:\\appdata\\logs");
+        let reported = vec![
+            LogFile {
+                path: dir.join("host.log"),
+                bytes: 0,
+                is_dir: false,
+                exists: true,
+            },
+            LogFile {
+                path: dir.clone(),
+                bytes: 0,
+                is_dir: true,
+                exists: true,
+            },
+        ];
+
+        assert!(reported_log(&dir.join("host.log"), &reported).is_some());
+        assert!(reported_log(&dir, &reported).is_some());
+        assert!(reported_log(std::path::Path::new("C:\\Windows\\win.ini"), &reported).is_none());
     }
 }

@@ -21,12 +21,17 @@ describe("JobProgress", () => {
 	});
 
 	// Tidal's favourites endpoint reports no count, and the count it can report
-	// includes tracks it will not hand back. A bar drawn against a total the run
-	// does not have would claim to know how much is left.
-	it("draws no bar while the total is unknown", () => {
-		render(JobProgress, { props: { progress: { ...base, total: null } } });
+	// includes tracks it will not hand back, so the total only exists once the
+	// walk is over. A bar against it could only ever appear already full; the
+	// count is the measure, in every state.
+	it("draws no bar in any state", () => {
+		const { unmount } = render(JobProgress, { props: { progress: { ...base, total: null } } });
 		expect(screen.queryByLabelText("job progress")).toBeNull();
 		expect(screen.getByText("5")).toBeTruthy();
+		unmount();
+		render(JobProgress, { props: { progress: { ...base, state: "done", done: 10, total: 10 } } });
+		expect(screen.queryByLabelText("job progress")).toBeNull();
+		expect(screen.getByText(/10\/ 10/)).toBeTruthy();
 	});
 
 	// The row is already a live region, so the spinner beside the state text is
