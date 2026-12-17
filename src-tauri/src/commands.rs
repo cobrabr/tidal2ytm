@@ -451,10 +451,7 @@ mod tests {
         let appdata = PathBuf::from("C:\\Users\\cobra\\AppData\\Roaming\\dev.cobra.tidal2ytm");
         let entry = ui_log_file(&appdata);
 
-        assert_eq!(
-            entry.path,
-            PathBuf::from("C:\\Users\\cobra\\AppData\\Roaming\\dev.cobra.tidal2ytm\\logs\\ui.log")
-        );
+        assert_eq!(entry.path, appdata.join("logs").join("ui.log"));
         assert!(!entry.is_dir);
     }
 
